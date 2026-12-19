@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>BROT-T // Barcode Battler</title>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0f380f;
+      --screen: #9bbc0f;
+      --screen-light: #cadc9f;
+      --mid: #306230;
+      --dark: #0f380f;
+      --accent: #e0f8d0;
+      --danger: #a82020;
+      --warn: #b86b00;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      padding: 12px;
+      background-color: #1b1b1b;
+      background-image: radial-gradient(#2c2c2c 1px, transparent 1px);
+      background-size: 16px 16px;
+      color: var(--dark);
+      font-family: 'Press Start 2P', monospace;
+      display: flex;
+      justify-content: center;
+      min-height: 100vh;
+    }
+
+    .console {
+      width: 100%;
+      max-width: 440px;
+      background: #c8c4b8;
+      border: 4px solid #333;
+      border-radius: 12px 12px 36px 12px;
+      padding: 14px;
+      box-shadow: 0 10px 0 #111, inset 0 4px 0 #ebe8df;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 10px;
+      color: #444;
+      letter-spacing: 1px;
+    }
+
+    .led {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      background: #e02020;
+      border-radius: 50%;
+      border: 1px solid #400;
+      margin-right: 4px;
+      box-shadow: 0 0 6px #ff4040;
+    }
+
+    .screen {
+      background: var(--screen);
+      border: 4px solid #333;
+      border-radius: 4px;
+      padding: 10px;
+      min-height: 460px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      box-shadow: inset 4px 4px 0 rgba(15, 56, 15, 0.2);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .screen::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: repeating-linear-gradient(
+        to bottom,
+        rgba(0,0,0,0.03) 0px,
+        rgba(0,0,0,0.03) 2px,
+        transparent 2px,
+        transparent 4px
+      );
+      pointer-events: none;
+    }
+
+    h1 {
+      font-size: 13px;
+      margin: 0;
+      text-align: center;
+      padding-bottom: 6px;
+      border-bottom: 3px solid var(--dark);
+    }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+
+    button {
+      font-family: 'Press Start 2P', monospace;
+      font-size: 9px;
+      padding: 9px 6px;
+      background: var(--screen-light);
+      color: var(--dark);
+      border: 3px solid var(--dark);
+      box-shadow: 2px 2px 0 var(--dark);
+      cursor: pointer;
+      text-transform: uppercase;
+      transition: transform 0.05s;
+    }
+
+    button:active {
+      transform: translate(2px, 2px);
+      box-shadow: none;
+    }
+
+    button.active {
+      background: var(--dark);
+      color: var(--screen);
+    }
+
+    button.primary {
+      background: var(--mid);
+      color: var(--accent);
+    }
+
+    button.danger {
+      background: var(--danger);
+      color: #fff;
+      border-color: #200;
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .panel {
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      z-index: 1;
+    }
+
+    .panel.active {
+      display: flex;
+    }
+
+    .card {
+      background: var(--screen-light);
+      border: 3px solid var(--dark);
+      padding: 8px;
+    }
+
+    .sprite-box {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: #b5cc82;
+      border: 3px solid var(--dark);
+      padding: 10px;
+      position: relative;
+    }
+
+    .sprite-box svg {
+      width: 120px;
+      height: 120px;
+      image-rendering: pixelated;
+    }
+
+    .badge {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      font-size: 8px;
+      background: var(--dark);
+      color: var(--screen);
+      padding: 3px 5px;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      font-size: 9px;
+    }
+
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      border-bottom: 1px dashed var(--mid);
+      padding-bottom: 2px;
+    }
+
+    .bar-wrap {
+      width: 100%;
+      height: 10px;
+      background: var(--dark);
+      border: 2px solid var(--dark);
+      margin-top: 4px;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      background: var(--mid);
+      transition: width 0.25s ease;
+    }
+
+    .bar-fill.hp { background: #2d7a2d; }
+    .bar-fill.st { background: #246894; }
+    .bar-fill.xp { background: #b8860b; }
+
+    input[type="text"] {
+      width: 100%;
+      font-family: 'Press Start 2P', monospace;
+      font-size: 10px;
+      padding: 8px;
+      background: var(--accent);
+      color: var(--dark);
+      border: 3px solid var(--dark);
+    }
+
+    #reader {
+      width: 100%;
+      border: 3px solid var(--dark);
+      background: #000;
+      overflow: hidden;
+    }
+
+    .log-box {
+      background: var(--accent);
+      border: 3px solid var(--dark);
+      padding: 8px;
+      font-size: 8px;
+      line-height: 1.5;
+      min-height: 68px;
+      max-height: 110px;
+      overflow-y: auto;
+    }
+
+    .roster-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px;
+      border: 2px solid var(--dark);
+      background: var(--accent);
+      cursor: pointer;
+    }
+
+    .roster-item.selected {
+      background: var(--mid);
+      color: var(--accent);
+    }
+
+    .roster-item svg {
+      width: 44px;
+      height: 44px;
+      flex-shrink: 0;
+    }
+
+    .battle-arena {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .fighter {
+      background: #b5cc82;
+      border: 3px solid var(--dark);
+      padding: 6px;
+      text-align: center;
+      font-size: 8px;
+    }
+
+    .fighter svg {
+      width: 84px;
+      height: 84px;
+    }
+
+    .row {
+      display: flex;
+      gap: 6px;
+    }
+
+    .row > button {
+      flex: 1;
+    }
+
+    .muted {
+      font-size: 8px;
+      line-height: 1.4;
+      color: var(--dark);
+    }
+  </style>
+</head>
+<body>
+  <div class="console">
+    <div class="brand">
+      <div><span class="led"></span>POWER</div>
+      <div>BROT-T v0.1</div>
+    </div>
+
+    <div class="screen">
+      <h1>BROT-T SCANNER</h1>
+
+      <div class="tabs">
+        <button id="tab-home" class="active" onclick="switchTab('home')">BROT-T</button>
+        <button id="tab-scan" onclick="switchTab('scan')">SCAN</button>
+        <button id="tab-roster" onclick="switchTab('roster')">BOX (<span id="roster-count">0</span>)</button>
+      </div>
+
+      <!-- TAB: HOME / ACTIVE BROT-T -->
+      <div id="panel-home" class="panel active">
+        <div id="home-empty" class="card muted" style="text-align:center; padding:18px 8px;">
+          Nessun Brot-t attivo.<br><br>
+          Vai su <b>SCAN</b> per leggere il tuo primo codice a barre!
+        </div>
+
+        <div id="home-content" style="display:none; flex-direction:column; gap:10px;">
+          <div class="sprite-box">
+            <span id="active-elem" class="badge">FUOCO</span>
+            <div id="active-sprite"></div>
+          </div>
+
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; font-size:10px; margin-bottom:6px;">
+              <span id="active-name">KRO-BIX</span>
+              <span>LV.<span id="active-lvl">1</span></span>
+            </div>
+
+            <div class="stats-grid">
+              <div class="stat-row"><span>HP</span><span id="active-hp">0</span></div>
+              <div class="stat-row"><span>STA</span><span id="active-sta">0</span></div>
+              <div class="stat-row"><span>ATK</span><span id="active-atk">0</span></div>
+              <div class="stat-row"><span>DEF</span><span id="active-def">0</span></div>
+            </div>
+
+            <div style="font-size:8px; margin-top:8px; display:flex; justify-content:space-between;">
+              <span>XP</span>
+              <span id="active-xp-text">0/100</span>
+            </div>
+            <div class="bar-wrap">
+              <div id="active-xp-bar" class="bar-fill xp" style="width:0%"></div>
+            </div>
+            <div id="active-code" class="muted" style="margin-top:6px; opacity:0.8;">ID: ---</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB: SCAN -->
+      <div id="panel-scan" class="panel">
+        <div id="reader"></div>
+
+        <div class="row">
+          <button id="btn-cam" class="primary" onclick="toggleCamera()">AVVIA CAM</button>
+          <button onclick="simulateRandomScan()">RANDOM</button>
+        </div>
+
+        <div class="card">
+          <div class="muted" style="margin-bottom:6px;">INSERIMENTO MANUALE:</div>
+          <div class="row">
+            <input type="text" id="manual-code" placeholder="8001234567890" />
+            <button style="flex:0 0 auto;" onclick="handleManualCode()">OK</button>
+          </div>
+        </div>
+
+        <div id="scan-result" class="card" style="display:none; flex-direction:column; gap:8px;">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <div id="scanned-sprite" style="width:56px; height:56px;"></div>
+            <div class="muted" style="flex:1;">
+              <div style="font-size:9px; margin-bottom:4px;"><b id="scanned-name">---</b></div>
+              <div id="scanned-stats">---</div>
+              <div id="scanned-meta">---</div>
+            </div>
+          </div>
+          <div id="scan-actions" class="row"></div>
+        </div>
+      </div>
+
+      <!-- TAB: ROSTER -->
+      <div id="panel-roster" class="panel">
+        <div id="roster-list" style="display:flex; flex-direction:column; gap:6px; max-height:310px; overflow-y:auto;"></div>
+        <button class="danger" onclick="resetGame()">RESET DATI</button>
+      </div>
+
+      <!-- PANEL: BATTLE -->
+      <div id="panel-battle" class="panel">
+        <div class="battle-arena">
+          <div class="fighter">
+            <div id="b-player-name">TU</div>
+            <div id="b-player-sprite"></div>
+            <div>HP <span id="b-player-hp">0</span>/<span id="b-player-maxhp">0</span></div>
+            <div class="bar-wrap"><div id="b-player-hp-bar" class="bar-fill hp"></div></div>
+            <div style="margin-top:4px;">ST <span id="b-player-st">0</span>/<span id="b-player-maxst">0</span></div>
+            <div class="bar-wrap"><div id="b-player-st-bar" class="bar-fill st"></div></div>
+          </div>
+
+          <div class="fighter">
+            <div id="b-enemy-name">NEMICO</div>
+            <div id="b-enemy-sprite"></div>
+            <div>HP <span id="b-enemy-hp">0</span>/<span id="b-enemy-maxhp">0</span></div>
+            <div class="bar-wrap"><div id="b-enemy-hp-bar" class="bar-fill hp"></div></div>
+            <div style="margin-top:4px;">ST <span id="b-enemy-st">0</span>/<span id="b-enemy-maxst">0</span></div>
+            <div class="bar-wrap"><div id="b-enemy-st-bar" class="bar-fill st"></div></div>
+          </div>
+        </div>
+
+        <div id
