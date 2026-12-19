@@ -6,15 +6,15 @@ const SPRITE_W = 48;
 const SPRITE_H = 64;
 
 // Materiali fissi (metallo, oro, argento) e colori dei led per elemento
-const METAL = { hi: '#c4cad0', base: '#8c939b', shade: '#585f67' };
-const GOLD = { hi: '#f7e08a', base: '#e5b83a', shade: '#9b7418' };
-const SILVER = { hi: '#ffffff', base: '#d5dbe0', shade: '#8f989f' };
-const VISOR_DARK = '#1b2027';
+const METAL = { hi: '#cfd6dc', base: '#8e97a1', shade: '#535b64' };
+const GOLD = { hi: '#ffe999', base: '#e5b22b', shade: '#966810' };
+const SILVER = { hi: '#ffffff', base: '#d9e0e6', shade: '#8b959e' };
+const VISOR_DARK = '#1a2028';
 const GLOWS = {
-  FUOCO:   { base: '#3de6ff', hi: '#e2fbff', edge: '#0f7f99' },
-  ACQUA:   { base: '#ff5a3c', hi: '#ffe0c8', edge: '#9a2410' },
-  ERBA:    { base: '#ffa629', hi: '#fff0b8', edge: '#9a5a08' },
-  ELETTRO: { base: '#4dff6b', hi: '#e4ffe9', edge: '#118a2c' }
+  FUOCO:   { base: '#3ae6ff', hi: '#e8fcff', edge: '#0d7b96' },
+  ACQUA:   { base: '#ff5d38', hi: '#ffe6d4', edge: '#9c2510' },
+  ERBA:    { base: '#ffa526', hi: '#fff2be', edge: '#995706' },
+  ELETTRO: { base: '#4dff72', hi: '#e8ffec', edge: '#118a2f' }
 };
 
 function hexToRgb(h) {
@@ -39,19 +39,18 @@ function generatePixelSVG(brot, width = 144) {
 
   const bodyPal = { hi: pal.light, base: pal.main, shade: mixColor(pal.main, pal.dark, 0.45) };
   const wingPal = {
-    hi: mixColor(pal.main, pal.light, 0.3),
-    base: mixColor(pal.main, pal.dark, 0.35),
-    shade: mixColor(pal.main, pal.dark, 0.7)
+    hi: mixColor(pal.main, pal.light, 0.35),
+    base: mixColor(pal.main, pal.dark, 0.32),
+    shade: mixColor(pal.main, pal.dark, 0.68)
   };
   const accent = brot.element === 'ELETTRO' ? SILVER : GOLD;
-  const line = mixColor(pal.dark, '#000000', 0.55);
+  const line = mixColor(pal.dark, '#000000', 0.62);
 
   const g = Array.from({ length: H }, () => Array(W).fill(null));
   const inGrid = (x, y) => x >= 0 && x < W && y >= 0 && y < H;
   const put = (x, y, c) => { if (inGrid(x, y)) g[y][x] = c; };
   const isFill = (x, y) => inGrid(x, y) && g[y][x] && g[y][x] !== line;
 
-  // --- Forme: ogni cella porta anche la posizione normalizzata (dx, dy) usata per luci e ombre ---
   const normalize = (cells) => {
     if (!cells.length) return cells;
     let x0 = W, x1 = 0, y0 = H, y1 = 0;
@@ -61,8 +60,8 @@ function generatePixelSVG(brot, width = 144) {
     });
     const cx = (x0 + x1 + 1) / 2;
     const cy = (y0 + y1 + 1) / 2;
-    const a = (x1 - x0 + 1) / 2;
-    const b = (y1 - y0 + 1) / 2;
+    const a = Math.max(0.5, (x1 - x0 + 1) / 2);
+    const b = Math.max(0.5, (y1 - y0 + 1) / 2);
     cells.forEach((c) => { c.dx = (c.x + 0.5 - cx) / a; c.dy = (c.y + 0.5 - cy) / b; });
     return cells;
   };
@@ -132,14 +131,12 @@ function generatePixelSVG(brot, width = 144) {
     return normalize([...map.values()]);
   };
 
-  // --- Colori: luce in alto a sinistra, ombra in basso a destra ---
   const lit = (dx, dy, p) => {
     const t = -dx * 0.55 - dy * 0.85;
-    return t > 0.7 ? p.hi : (t < -0.3 ? p.shade : p.base);
+    return t > 0.65 ? p.hi : (t < -0.32 ? p.shade : p.base);
   };
   const paint = (cells, p) => cells.map((c) => ({ x: c.x, y: c.y, c: lit(c.dx, c.dy, p) }));
 
-  // Disegna le celle; 'in' = contorno scuro sul bordo interno, 'out' = contorno fuori dalla forma
   const commit = (cells, mode = 'in') => {
     const keys = new Set(cells.map((c) => c.y * W + c.x));
     const has = (x, y) => inGrid(x, y) && keys.has(y * W + x);
@@ -159,7 +156,6 @@ function generatePixelSVG(brot, width = 144) {
     }
   };
 
-  // Celle luminose: bordo scuro del led, centro acceso, riflesso in alto a sinistra
   const glowCells = (cells) => {
     const keys = new Set(cells.map((c) => c.y * W + c.x));
     const has = (x, y) => keys.has(y * W + x);
@@ -179,18 +175,18 @@ function generatePixelSVG(brot, width = 144) {
     return out;
   };
 
-  const W1 = W - 1;       // specchio di una colonna: x -> W1 - x
-  const WC = W;           // specchio di una coordinata continua: x -> W - x
+  const W1 = W - 1;
+  const WC = W;
 
   // ======================= Tratti scelti dal seme =======================
-  const ha = 12 + pick('headW', 3);                 // semi-larghezza testa 12-14
-  const hb = 11 + pick('headH', 3);                 // semi-altezza testa 11-13
-  const hp = [2, 2.7, 3.4][pick('headShape', 3)];   // tonda, arrotondata, a elmo
+  const ha = 12 + pick('headW', 3);                 // 12-14
+  const hb = 10.8 + pick('headH', 3) * 0.7;         // 10.8-12.2
+  const hp = [2.1, 2.8, 3.6][pick('headShape', 3)];
   const cyH = 19.5;
-  const ta = 8 + pick('torsoW', 3);                 // semi-larghezza busto 8-10
-  const tb = 8;
+  const ta = 9.5 + pick('torsoW', 3);               // busto più massiccio (9.5-11.5)
+  const tb = 8.8;
   const cyT = 40;
-  const lw = pick('legs', 2) === 0 ? 7 : 6;         // larghezza gambe
+  const lw = pick('legs', 2) === 0 ? 8 : 7;         // gambe più spesse (7-8 px)
   const extra = pick('extra', 4);                   // 1 = coda, 2 = ali
 
   const headCells = paint(ellipse(24, cyH, ha, hb, hp), bodyPal);
@@ -200,69 +196,91 @@ function generatePixelSVG(brot, width = 144) {
     return Math.round(cyH - hb * 0.5);
   };
   const yTop = headTopAt(24);
-  const axL = 24 - Math.round(ha * 0.55);
+  const axL = 24 - Math.round(ha * 0.58);
   const hT = headTopAt(axL);
 
-  // ======================= 1. Parti dietro =======================
-  if (extra === 2 && lvl >= 3) {
-    const s = lvl >= 5 ? 1 : 0.75;
-    const base = [[14, 31], [8, 23], [2, 15], [4, 24], [1, 30], [5, 33], [3, 41], [9, 40], [14, 38]];
-    const scaled = base.map(([x, y]) => [14 + (x - 14) * s, 33 + (y - 33) * s]);
+  // ======================= 1. Parti dietro (ali ampie e coda) =======================
+  if (extra === 2) {
+    // Ali sempre visibili dal livello 2, più grandi e articolate ai livelli superiori
+    const scale = lvl >= 5 ? 1.15 : (lvl >= 3 ? 0.96 : 0.76);
+    const base = [
+      [14, 31], [9, 20], [2, 11], [4, 21], [0, 27],
+      [5, 32], [1, 41], [8, 43], [15, 39]
+    ];
+    const wingPts = base.map(([x, y]) => [14 + (x - 14) * scale, 33 + (y - 33) * scale]);
     [false, true].forEach((m) => {
       const X = (x) => (m ? WC - x : x);
-      commit(paint(poly(scaled.map(([x, y]) => [X(x), y])), wingPal), 'in');
-      const edge = thickPath([scaled[0], scaled[1], scaled[2]].map(([x, y]) => [X(x), y]), [0.9, 0.9, 0.7]);
-      edge.forEach((c) => { if (isFill(c.x, c.y)) put(c.x, c.y, accent.base); });
+      const polyPts = wingPts.map(([x, y]) => [X(x), y]);
+      commit(paint(poly(polyPts), wingPal), 'out');
+      // nervatura / bordo metallico o dorato sull'ala
+      const rib = thickPath([polyPts[0], polyPts[1], polyPts[2]], [1.5, 1.3, 0.9]);
+      rib.forEach((c) => { if (isFill(c.x, c.y)) put(c.x, c.y, accent.base); });
+      const web = thickPath([polyPts[0], polyPts[4], polyPts[6]], [1.0, 0.9, 0.7]);
+      web.forEach((c) => { if (isFill(c.x, c.y)) put(c.x, c.y, METAL.shade); });
     });
   }
   if (extra === 1) {
-    const pts = [[33, 45], [37, 47], [40, 46], [42, 43], [42, 39], [40.5, 36]];
-    commit(paint(thickPath(pts, [2.2, 2, 1.8, 1.6, 1.4, 1.2]), bodyPal), 'out');
-    commit(paint(ellipse(40.5, 35.5, 2, 2), accent), 'in');
+    const pts = [[33, 45], [38, 48], [42, 46], [44, 42], [44, 37], [41.5, 34]];
+    commit(paint(thickPath(pts, [2.8, 2.6, 2.4, 2.1, 1.8, 1.5]), bodyPal), 'out');
+    commit(paint(ellipse(41.5, 33.5, 2.6, 2.6), accent), 'in');
   }
 
-  // Decorazione in cima alla testa (disegnata prima: la testa ne copre la base)
+  // Decorazioni sulla testa (corna, antenne, orecchie mecha, pinze)
   const topType = pick('top', 5);
   [false, true].forEach((m) => {
     const X = (x) => (m ? WC - x : x);
     if (topType === 0) {
-      commit(paint(thickPath([[X(axL), hT + 3], [X(axL - 4), 4.5]], [1.1, 0.9]), METAL), 'out');
-      commit(paint(ellipse(X(axL - 4), 3.5, 1.9, 1.9), accent), 'in');
+      // Antenne con punta a LED
+      commit(paint(thickPath([[X(axL), hT + 3], [X(axL - 5), 4.2]], [1.6, 1.3]), METAL), 'out');
+      commit(paint(ellipse(X(axL - 5), 3.2, 2.4, 2.4), accent), 'in');
     } else if (topType === 1) {
-      const pts = [[X(axL + 1), hT + 3], [X(axL - 1.5), hT - 1.5], [X(axL - 3.5), hT - 4.5], [X(axL - 2.5), Math.max(2.5, hT - 6.5)]];
-      commit(paint(thickPath(pts, [2.4, 1.9, 1.4, 0.7]), accent), 'out');
+      // Corna ricurve robuste
+      const pts = [
+        [X(axL + 1), hT + 3],
+        [X(axL - 2), hT - 2],
+        [X(axL - 4.5), hT - 5.5],
+        [X(axL - 3), Math.max(2, hT - 8.5)]
+      ];
+      commit(paint(thickPath(pts, [3.1, 2.6, 2.0, 1.1]), accent), 'out');
     } else if (topType === 2) {
-      const b1 = [axL - 6, headTopAt(axL - 6) + 3];
-      const b2 = [axL + 3, hT + 1];
-      const ap = [axL - 7, Math.max(2, hT - 9)];
-      commit(paint(poly([b1, b2, ap].map(([x, y]) => [X(x), y])), bodyPal), 'in');
-      const inner = [[b1[0] + 2, b1[1] - 1.5], [b2[0] - 2, b2[1]], [ap[0] + 0.8, ap[1] + 3.5]];
+      // Orecchie / lame mecha larghe
+      const b1 = [axL - 7, headTopAt(axL - 7) + 3];
+      const b2 = [axL + 4, hT + 1];
+      const ap = [axL - 8, Math.max(1.5, hT - 10.5)];
+      commit(paint(poly([b1, b2, ap].map(([x, y]) => [X(x), y])), bodyPal), 'out');
+      const inner = [[b1[0] + 2, b1[1] - 1.5], [b2[0] - 2, b2[1]], [ap[0] + 1.2, ap[1] + 4]];
       poly(inner.map(([x, y]) => [X(x), y])).forEach((c) => { if (isFill(c.x, c.y)) put(c.x, c.y, METAL.shade); });
     } else if (topType === 3) {
-      commit(paint(ellipse(X(23.5 - ha), 19.5, 4.2, 4.2), METAL), 'in');
-      ellipse(X(23.5 - ha), 19.5, 2.2, 2.2).forEach((c) => { if (isFill(c.x, c.y)) put(c.x, c.y, accent.base); });
+      // Cuffie / rotori laterali spessi
+      commit(paint(ellipse(X(23.5 - ha), 19.5, 4.8, 4.8), METAL), 'out');
+      ellipse(X(23.5 - ha), 19.5, 2.5, 2.5).forEach((c) => { if (isFill(c.x, c.y)) put(c.x, c.y, accent.base); });
     } else {
-      commit(paint(poly([[X(axL - 3.5), hT + 3], [X(axL + 1.5), hT + 3], [X(axL - 3), Math.max(2, hT - 6)]]), accent), 'in');
-      commit(paint(poly([[X(24 - ha + 1.5), 20], [X(24 - ha - 4), 14], [X(24 - ha + 1.5), 14.5]]), METAL), 'in');
+      // Pinze / corna a forcella
+      const pts = [
+        [X(axL), hT + 3],
+        [X(axL - 3), hT - 3],
+        [X(axL - 1.5), Math.max(2, hT - 8.5)]
+      ];
+      commit(paint(thickPath(pts, [3.0, 2.6, 1.6]), accent), 'out');
+      commit(paint(poly([[X(24 - ha + 1), 20], [X(24 - ha - 5), 13.5], [X(24 - ha + 1), 14.5]]), METAL), 'out');
     }
   });
   if (topType === 3) {
-    commit(paint(thickPath([[24, hT + 3], [24, hT - 4]], [1, 1]), METAL), 'out');
-    commit(paint(ellipse(24, hT - 4.5, 1.6, 1.6), accent), 'in');
+    commit(paint(thickPath([[24, hT + 3], [24, hT - 5]], [1.4, 1.3]), METAL), 'out');
+    commit(paint(ellipse(24, hT - 5.5, 2.1, 2.1), accent), 'in');
   }
 
-  // ======================= 2. Gambe e stivali =======================
+  // ======================= 2. Gambe e stivali massicci =======================
   [false, true].forEach((m) => {
     const lx1 = 22;
     const lx0 = lx1 - lw + 1;
-    const bx0 = lx0 - 2;
+    const bx0 = lx0 - 3;
     const toX = (x0, x1) => (m ? [W1 - x1, W1 - x0] : [x0, x1]);
 
     const [a0, a1] = toX(lx0, lx1);
     commit(paint(rectCells(a0, 46, a1, 58), bodyPal), 'in');
-    // ginocchio: fascia metallica, dal livello 4 una placca dorata
-    const kneeRows = [51, 52];
-    kneeRows.forEach((y, i) => {
+    // ginocchiere: fascia metallica, dal livello 4 placca dorata centrale
+    [50, 51, 52].forEach((y, i) => {
       for (let x = a0; x <= a1; x++) {
         if (!isFill(x, y)) continue;
         const mid = x >= a0 + 1 && x <= a1 - 1;
@@ -270,54 +288,60 @@ function generatePixelSVG(brot, width = 144) {
       }
     });
     const [b0, b1] = toX(bx0, lx1);
-    commit(paint(rectCells(b0, 57, b1, 61), bodyPal), 'in');
-    for (let x = b0; x <= b1; x++) if (isFill(x, 60)) put(x, 60, METAL.shade);
+    commit(paint(rectCells(b0, 57, b1, 62), bodyPal), 'in');
+    for (let x = b0; x <= b1; x++) {
+      if (isFill(x, 60)) put(x, 60, METAL.base);
+      if (isFill(x, 61)) put(x, 61, METAL.shade);
+    }
   });
 
   // ======================= 3. Busto =======================
-  const torso = paint(ellipse(24, cyT, ta, tb, 2.3), bodyPal);
+  const torso = paint(ellipse(24, cyT, ta, tb, 2.25), bodyPal);
   commit(torso, 'in');
   torso.forEach((c) => {
     if ((c.y === 45 || c.y === 46) && isFill(c.x, c.y)) put(c.x, c.y, c.y === 45 ? METAL.base : METAL.shade);
   });
   if (lvl >= 3) {
-    [[34, 18, 20], [43, 19, 21]].forEach(([y, xa, xb]) => {
+    [[34, 16, 20], [43, 17, 21]].forEach(([y, xa, xb]) => {
       for (let x = xa; x <= xb; x++) {
         if (isFill(x, y)) put(x, y, accent.base);
         if (isFill(W1 - x, y)) put(W1 - x, y, accent.base);
       }
     });
   }
-  // nucleo luminoso sul petto
-  const rRing = lvl >= 5 ? 5.4 : 4.6;
-  const rGlow = lvl >= 5 ? 3.9 : 3.2;
+  const rRing = lvl >= 5 ? 5.8 : 4.9;
+  const rGlow = lvl >= 5 ? 4.2 : 3.4;
   const ringPal = pick('core', 2) === 0 ? METAL : accent;
   commit(paint(ellipse(24, 38.5, rRing, rRing), ringPal), 'in');
   glowCells(ellipse(24, 38.5, rGlow, rGlow)).forEach((c) => put(c.x, c.y, c.c));
 
   // collo
-  commit(paint(rectCells(21, 29, 26, 33), METAL), 'in');
+  commit(paint(rectCells(20, 29, 27, 33), METAL), 'in');
 
-  // ======================= 4. Braccia e spalline =======================
-  const xA = ta + 3;
-  const ax0 = 24 - xA - 3;
-  const ax1 = 24 - xA + 1;
+  // ======================= 4. Braccia robuste, spalline e mani =======================
+  const xA = ta + 3.2;
+  const ax0 = Math.floor(24 - xA - 4);
+  const ax1 = Math.floor(24 - xA + 1);
   const hands = pick('hands', 2);
   const padPal = [bodyPal, accent, METAL][pick('shoulder', 3)];
   [false, true].forEach((m) => {
     const toX = (x0, x1) => (m ? [W1 - x1, W1 - x0] : [x0, x1]);
     const [a0, a1] = toX(ax0, ax1);
-    commit(paint(rectCells(a0, 38, a1, 42), bodyPal), 'in');
-    commit(paint(rectCells(a0, 43, a1, 47), METAL), 'in');
+    commit(paint(rectCells(a0, 38, a1, 43), bodyPal), 'in');
+    commit(paint(rectCells(a0, 43, a1, 48), METAL), 'in');
     if (hands === 0) {
-      commit(paint(rectCells(a0, 48, a1, 51, true), METAL), 'in');
+      commit(paint(rectCells(a0 - 1, 48, a1 + 1, 52, true), METAL), 'in');
     } else {
-      commit(paint(rectCells(a0, 48, a1, 49), METAL), 'in');
-      const fingers = [a0, a0 + 2, a1].map((x) => ({ x, y: 50 })).concat([a0, a0 + 2, a1].map((x) => ({ x, y: 51 })), [a0, a0 + 2, a1].map((x) => ({ x, y: 52 })));
+      commit(paint(rectCells(a0, 48, a1, 50), METAL), 'in');
+      const fingers = [
+        { x: a0, y: 51 }, { x: a0 + 2, y: 51 }, { x: a1, y: 51 },
+        { x: a0, y: 52 }, { x: a0 + 2, y: 52 }, { x: a1, y: 52 },
+        { x: a0 + 1, y: 53 }, { x: a1, y: 53 }
+      ];
       commit(fingers.map((c) => ({ x: c.x, y: c.y, c: METAL.shade })), 'out');
     }
     const padCx = m ? WC - ((ax0 + ax1 + 1) / 2) : (ax0 + ax1 + 1) / 2;
-    commit(paint(ellipse(padCx, 35, 4.8, 4.2), padPal), 'in');
+    commit(paint(ellipse(padCx, 35.5, 5.6, 4.8), padPal), 'in');
     if (lvl >= 2) {
       const sx = Math.round(padCx) - 1;
       const stud = padPal === accent ? METAL : accent;
@@ -335,12 +359,13 @@ function generatePixelSVG(brot, width = 144) {
     commit(ok, 'in');
   };
 
-  // placca sulla fronte (dal livello 5 diventa una cresta)
   [[2, 22, 25, accent.hi], [3, 21, 26, accent.base], [4, 22, 25, accent.shade]].forEach(([dy, xa, xb, col]) => {
     for (let x = xa; x <= xb; x++) faceDraw([{ x, y: yTop + dy, c: col }]);
   });
   if (lvl >= 5) {
-    for (let y = yTop + 5; y <= Math.min(yTop + 8, 14); y++) faceDraw([{ x: 23, y, c: accent.base }, { x: 24, y, c: accent.base }]);
+    for (let y = yTop + 5; y <= Math.min(yTop + 9, 15); y++) {
+      faceDraw([{ x: 23, y, c: accent.base }, { x: 24, y, c: accent.base }]);
+    }
   }
 
   const vw = ha - 3;
@@ -355,12 +380,12 @@ function generatePixelSVG(brot, width = 144) {
     faceDraw(glowCells(mirrorCells(eye)));
   } else if (faceType === 1) {
     [16.5, 31.5].forEach((cx) => {
-      faceDraw(ellipse(cx, 19.5, 4.7, 4.7).map((c) => ({ x: c.x, y: c.y, c: VISOR_DARK })));
-      faceDraw(glowCells(ellipse(cx, 19.5, 3.7, 3.7)));
+      faceDraw(ellipse(cx, 19.5, 4.9, 4.9).map((c) => ({ x: c.x, y: c.y, c: VISOR_DARK })));
+      faceDraw(glowCells(ellipse(cx, 19.5, 3.8, 3.8)));
     });
   } else if (faceType === 2) {
     faceDraw(visor(16, 22));
-    faceDraw(glowCells(rectCells(19, 17, 28, 20, true)));
+    faceDraw(glowCells(rectCells(18, 17, 29, 20, true)));
   } else {
     faceDraw(visor(16, 22));
     const eye = [];
@@ -374,7 +399,6 @@ function generatePixelSVG(brot, width = 144) {
     faceDraw(mirrorCells(brow).map((c, i) => ({ x: c.x, y: c.y, c: brow[i].c })));
   }
 
-  // bocca / muso
   const mouthType = pick('mouth', 3);
   if (mouthType === 0) {
     const rows = [[24, 20, 27], [25, 20, 27], [26, 21, 26], [27, 22, 25]];
@@ -395,7 +419,6 @@ function generatePixelSVG(brot, width = 144) {
     faceDraw(slits);
   }
 
-  // guance corazzate dal livello 4
   if (lvl >= 4) {
     const cheek = [];
     for (let y = 24; y <= 26; y++) for (let x = 24 - ha + 2; x <= 24 - ha + 4; x++) cheek.push({ x, y, c: y === 24 ? accent.hi : accent.base });
