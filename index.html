@@ -424,4 +424,523 @@
           </div>
         </div>
 
-        <div id
+        <div id="battle-log" class="log-box">Battaglia iniziata!</div>
+
+        <div id="battle-controls" class="row">
+          <button onclick="battleMove('light')">RAPIDO</button>
+          <button class="primary" onclick="battleMove('heavy')">CARICO</button>
+          <button onclick="battleMove('rest')">RIPOSA</button>
+        </div>
+
+        <div id="battle-end-controls" class="row" style="display:none;">
+          <button id="btn-capture" class="primary" onclick="captureEnemy()">CATTURA</button>
+          <button onclick="endBattle()">ESCI</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'brott_save_v1';
+    const ELEMENTS = ['FUOCO', 'ACQUA', 'ERBA', 'ELETTRO'];
+    const ELEM_COLORS = {
+      FUOCO:   { main: '#d64526', light: '#ff9a3c', dark: '#5e1408' },
+      ACQUA:   { main: '#2574a9', light: '#6bb9f0', dark: '#0d2b45' },
+      ERBA:    { main: '#2e8b57', light: '#82d173', dark: '#113821' },
+      ELETTRO: { main: '#d4a017', light: '#ffe169', dark: '#5c4200' }
+    };
+    const SYLLABLES_A = ['KRO', 'BRA', 'ZUL', 'PIK', 'TOR', 'VEX', 'MOR', 'DRU', 'FEN', 'GLO'];
+    const SYLLABLES_B = ['BIX', 'MON', 'TIX', 'DOR', 'KIL', 'ZOR', 'NUS', 'PAK', 'REX', 'LUM'];
+
+    let state = {
+      roster: [],
+      activeIndex: 0,
+      scannedCodes: []
+    };
+
+    let lastScannedBrot = null;
+    let html5QrCode = null;
+    let cameraRunning = false;
+    let battle = null;
+
+    // --- HASH & GENERATION ---
+    function hashCode(str) {
+      let h = 2166136261 >>> 0;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return h >>> 0;
+    }
+
+    function generateBrotFromBarcode(code) {
+      const clean = String(code).trim();
+      const h1 = hashCode(clean);
+      const h2 = hashCode(clean + '_stats');
+      const h3 = hashCode(clean + '_look');
+
+      const element = ELEMENTS[h1 % ELEMENTS.length];
+      const name = SYLLABLES_A[h1 % SYLLABLES_A.length] + '-' + SYLLABLES_B[(h1 >> 4) % SYLLABLES_B.length];
+
+      return {
+        code: clean,
+        seed: h3,
+        name,
+        element,
+        level: 1,
+        xp: 0,
+        hp: 60 + (h2 % 71),          // 60 - 130
+        stamina: 35 + ((h2 >> 6) % 56), // 35 - 90
+        attack: 14 + ((h2 >> 12) % 27), // 14 - 40
+        defense: 6 + ((h2 >> 18) % 23)  // 6 - 28
+      };
+    }
+
+    function generatePixelSVG(brot, size = 120) {
+      const pal = ELEM_COLORS[brot.element] || ELEM_COLORS.ERBA;
+      const grid = 12;
+      const cell = size / grid;
+      let seed = brot.seed;
+      const nextRand = () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
+
+      let rects = '';
+      const addPx = (x, y, color) => {
+        rects += `<rect x="${x * cell}" y="${y * cell}" width="${cell + 0.2}" height="${cell + 0.2}" fill="${color}" />`;
+      };
+
+      // Symmetrical pixel creature body
+      const topRow = Math.max(1, 3 - Math.floor((brot.level - 1) / 2));
+      const botRow = 10;
+      for (let y = topRow; y <= botRow; y++) {
+        for (let x = 2; x < grid / 2; x++) {
+          const isCore = (y >= 4 && y <= 8 && x >= 3);
+          if (isCore || nextRand() > 0.45) {
+            const c = nextRand() > 0.72 ? pal.light : pal.main;
+            addPx(x, y, c);
+            addPx(grid - 1 - x, y, c);
+          }
+        }
+      }
+
+      // Ears / Horns if evolved
+      if (brot.level >= 2) {
+        addPx(2, topRow - 1, pal.dark);
+        addPx(grid - 3, topRow - 1, pal.dark);
+      }
+      if (brot.level >= 3) {
+        addPx(1, topRow, pal.light);
+        addPx(grid - 2, topRow, pal.light);
+      }
+
+      // Eyes
+      const eyeY = 5;
+      addPx(4, eyeY, '#ffffff');
+      addPx(grid - 5, eyeY, '#ffffff');
+      addPx(4, eyeY, '#111111');
+      addPx(grid - 5, eyeY, '#111111');
+
+      // Mouth / highlight
+      addPx(5, 7, pal.dark);
+      addPx(6, 7, pal.dark);
+
+      return `<svg viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg">${rects}</svg>`;
+    }
+
+    // --- PERSISTENCE ---
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          state = JSON.parse(raw);
+        }
+      } catch (e) {
+        console.warn('Errore caricamento save:', e);
+      }
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    // --- UI ---
+    function switchTab(tab) {
+      if (tab !== 'scan' && cameraRunning) stopCamera();
+      ['home', 'scan', 'roster', 'battle'].forEach(p => {
+        document.getElementById('panel-' + p).classList.toggle('active', p === tab);
+      });
+      ['home', 'scan', 'roster'].forEach(t => {
+        document.getElementById('tab-' + t).classList.toggle('active', t === tab);
+      });
+      if (tab === 'home') renderHome();
+      if (tab === 'roster') renderRoster();
+    }
+
+    function renderHome() {
+      document.getElementById('roster-count').textContent = state.roster.length;
+      const empty = document.getElementById('home-empty');
+      const content = document.getElementById('home-content');
+
+      if (!state.roster.length) {
+        empty.style.display = 'block';
+        content.style.display = 'none';
+        return;
+      }
+
+      empty.style.display = 'none';
+      content.style.display = 'flex';
+      const b = state.roster[state.activeIndex] || state.roster[0];
+      const xpNeeded = b.level * 100;
+
+      document.getElementById('active-sprite').innerHTML = generatePixelSVG(b, 120);
+      document.getElementById('active-elem').textContent = b.element;
+      document.getElementById('active-name').textContent = b.name;
+      document.getElementById('active-lvl').textContent = b.level;
+      document.getElementById('active-hp').textContent = b.hp;
+      document.getElementById('active-sta').textContent = b.stamina;
+      document.getElementById('active-atk').textContent = b.attack;
+      document.getElementById('active-def').textContent = b.defense;
+      document.getElementById('active-xp-text').textContent = `${b.xp}/${xpNeeded}`;
+      document.getElementById('active-xp-bar').style.width = `${Math.min(100, (b.xp / xpNeeded) * 100)}%`;
+      document.getElementById('active-code').textContent = `ID: ${b.code}`;
+    }
+
+    function renderRoster() {
+      document.getElementById('roster-count').textContent = state.roster.length;
+      const list = document.getElementById('roster-list');
+      list.innerHTML = '';
+
+      if (!state.roster.length) {
+        list.innerHTML = '<div class="card muted">Il tuo box è vuoto.</div>';
+        return;
+      }
+
+      state.roster.forEach((b, idx) => {
+        const el = document.createElement('div');
+        el.className = 'roster-item' + (idx === state.activeIndex ? ' selected' : '');
+        el.onclick = () => {
+          state.activeIndex = idx;
+          saveState();
+          renderRoster();
+          renderHome();
+        };
+        el.innerHTML = `
+          ${generatePixelSVG(b, 44)}
+          <div class="muted" style="flex:1; color:inherit;">
+            <div><b>${b.name}</b> LV.${b.level}</div>
+            <div>${b.element} | HP ${b.hp} ATK ${b.attack}</div>
+          </div>
+        `;
+        list.appendChild(el);
+      });
+    }
+
+    // --- SCANNER ---
+    async function toggleCamera() {
+      if (cameraRunning) {
+        await stopCamera();
+      } else {
+        await startCamera();
+      }
+    }
+
+    async function startCamera() {
+      try {
+        if (!html5QrCode) {
+          html5QrCode = new Html5Qrcode('reader');
+        }
+        await html5QrCode.start(
+          { facingMode: 'environment' },
+          { fps: 10, qrbox: { width: 220, height: 110 } },
+          (decodedText) => {
+            onBarcodeScanned(decodedText);
+          },
+          () => {}
+        );
+        cameraRunning = true;
+        document.getElementById('btn-cam').textContent = 'STOP CAM';
+      } catch (err) {
+        alert('Fotocamera non disponibile (serve HTTPS o permesso camera). Puoi usare il campo manuale o RANDOM.');
+      }
+    }
+
+    async function stopCamera() {
+      if (html5QrCode && cameraRunning) {
+        try {
+          await html5QrCode.stop();
+        } catch (e) {}
+      }
+      cameraRunning = false;
+      document.getElementById('btn-cam').textContent = 'AVVIA CAM';
+    }
+
+    function handleManualCode() {
+      const val = document.getElementById('manual-code').value.trim();
+      if (!val) return;
+      onBarcodeScanned(val);
+    }
+
+    function simulateRandomScan() {
+      let code = '800';
+      for (let i = 0; i < 10; i++) code += Math.floor(Math.random() * 10);
+      document.getElementById('manual-code').value = code;
+      onBarcodeScanned(code);
+    }
+
+    function onBarcodeScanned(code) {
+      if (cameraRunning) stopCamera();
+      const brot = generateBrotFromBarcode(code);
+      lastScannedBrot = brot;
+      const alreadyUsed = state.scannedCodes.includes(brot.code);
+
+      document.getElementById('scan-result').style.display = 'flex';
+      document.getElementById('scanned-sprite').innerHTML = generatePixelSVG(brot, 56);
+      document.getElementById('scanned-name').textContent = brot.name;
+      document.getElementById('scanned-stats').textContent = `HP:${brot.hp} ST:${brot.stamina} ATK:${brot.attack} DEF:${brot.defense}`;
+      document.getElementById('scanned-meta').textContent = alreadyUsed ? 'CODICE GIÀ USATO' : `TIPO: ${brot.element}`;
+
+      const actions = document.getElementById('scan-actions');
+      actions.innerHTML = '';
+
+      if (state.roster.length === 0) {
+        const btn = document.createElement('button');
+        btn.className = 'primary';
+        btn.textContent = 'CREA PRIMO BROT-T';
+        btn.onclick = () => claimFirstBrot();
+        actions.appendChild(btn);
+      } else if (!alreadyUsed) {
+        const btnFeed = document.createElement('button');
+        btnFeed.textContent = 'ASSORBI (+XP)';
+        btnFeed.onclick = () => absorbScannedBrot();
+
+        const btnFight = document.createElement('button');
+        btnFight.className = 'primary';
+        btnFight.textContent = 'COMBATTI';
+        btnFight.onclick = () => startBattle(brot);
+
+        actions.appendChild(btnFeed);
+        actions.appendChild(btnFight);
+      } else {
+        const btnFight = document.createElement('button');
+        btnFight.textContent = 'ALLENAMENTO (0 XP)';
+        btnFight.onclick = () => startBattle(brot, true);
+        actions.appendChild(btnFight);
+      }
+    }
+
+    function markCodeUsed(code) {
+      if (!state.scannedCodes.includes(code)) {
+        state.scannedCodes.push(code);
+      }
+    }
+
+    function claimFirstBrot() {
+      if (!lastScannedBrot) return;
+      state.roster.push(lastScannedBrot);
+      state.activeIndex = 0;
+      markCodeUsed(lastScannedBrot.code);
+      saveState();
+      document.getElementById('scan-result').style.display = 'none';
+      switchTab('home');
+    }
+
+    function gainXp(brot, amount) {
+      brot.xp += amount;
+      let leveled = false;
+      while (brot.xp >= brot.level * 100) {
+        brot.xp -= brot.level * 100;
+        brot.level += 1;
+        brot.hp += 14;
+        brot.stamina += 8;
+        brot.attack += 5;
+        brot.defense += 4;
+        leveled = true;
+      }
+      return leveled;
+    }
+
+    function absorbScannedBrot() {
+      if (!lastScannedBrot) return;
+      const active = state.roster[state.activeIndex];
+      const xpGain = 45 + (lastScannedBrot.attack % 35);
+      const evolved = gainXp(active, xpGain);
+      markCodeUsed(lastScannedBrot.code);
+      saveState();
+
+      alert(
+        evolved
+          ? `${active.name} ottiene ${xpGain} XP e EVOLVE al LV.${active.level}!`
+          : `${active.name} assorbe il codice e ottiene +${xpGain} XP!`
+      );
+      document.getElementById('scan-result').style.display = 'none';
+      switchTab('home');
+    }
+
+    // --- BATTLE SYSTEM ---
+    function startBattle(enemy, isPractice = false) {
+      const player = state.roster[state.activeIndex];
+      battle = {
+        isPractice,
+        enemyBase: enemy,
+        player: {
+          ...player,
+          curHp: player.hp,
+          curSt: player.stamina
+        },
+        enemy: {
+          ...enemy,
+          curHp: enemy.hp,
+          curSt: enemy.stamina
+        },
+        over: false
+      };
+
+      document.getElementById('battle-controls').style.display = 'flex';
+      document.getElementById('battle-end-controls').style.display = 'none';
+      document.getElementById('battle-log').innerHTML = `Appare <b>${enemy.name}</b> selvatico!`;
+      switchTab('battle');
+      renderBattle();
+    }
+
+    function renderBattle() {
+      const p = battle.player;
+      const e = battle.enemy;
+
+      document.getElementById('b-player-name').textContent = `${p.name} L${p.level}`;
+      document.getElementById('b-player-sprite').innerHTML = generatePixelSVG(p, 84);
+      document.getElementById('b-player-hp').textContent = Math.max(0, p.curHp);
+      document.getElementById('b-player-maxhp').textContent = p.hp;
+      document.getElementById('b-player-hp-bar').style.width = `${Math.max(0, (p.curHp / p.hp) * 100)}%`;
+      document.getElementById('b-player-st').textContent = p.curSt;
+      document.getElementById('b-player-maxst').textContent = p.stamina;
+      document.getElementById('b-player-st-bar').style.width = `${Math.max(0, (p.curSt / p.stamina) * 100)}%`;
+
+      document.getElementById('b-enemy-name').textContent = `${e.name} L${e.level}`;
+      document.getElementById('b-enemy-sprite').innerHTML = generatePixelSVG(e, 84);
+      document.getElementById('b-enemy-hp').textContent = Math.max(0, e.curHp);
+      document.getElementById('b-enemy-maxhp').textContent = e.hp;
+      document.getElementById('b-enemy-hp-bar').style.width = `${Math.max(0, (e.curHp / e.hp) * 100)}%`;
+      document.getElementById('b-enemy-st').textContent = e.curSt;
+      document.getElementById('b-enemy-maxst').textContent = e.stamina;
+      document.getElementById('b-enemy-st-bar').style.width = `${Math.max(0, (e.curSt / e.stamina) * 100)}%`;
+    }
+
+    function logBattle(msg) {
+      const box = document.getElementById('battle-log');
+      box.innerHTML += `<br>${msg}`;
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function calcDamage(attacker, defender, mult) {
+      const base = attacker.attack * mult - defender.defense * 0.45;
+      const variance = 0.85 + Math.random() * 0.3;
+      return Math.max(4, Math.round(base * variance));
+    }
+
+    function battleMove(type) {
+      if (!battle || battle.over) return;
+      const p = battle.player;
+      const e = battle.enemy;
+
+      // Player turn
+      if (type === 'light') {
+        const dmg = calcDamage(p, e, 1.0);
+        p.curSt = Math.max(0, p.curSt - 5);
+        e.curHp -= dmg;
+        logBattle(`${p.name} usa RAPIDO: -${dmg} HP!`);
+      } else if (type === 'heavy') {
+        if (p.curSt < 18) {
+          logBattle('Stamina insufficiente! Usa RIPOSA.');
+          return;
+        }
+        const dmg = calcDamage(p, e, 1.65);
+        p.curSt -= 18;
+        e.curHp -= dmg;
+        logBattle(`${p.name} usa CARICO: -${dmg} HP!`);
+      } else if (type === 'rest') {
+        p.curSt = Math.min(p.stamina, p.curSt + 28);
+        const heal = Math.round(p.hp * 0.12);
+        p.curHp = Math.min(p.hp, p.curHp + heal);
+        logBattle(`${p.name} riposa (+ST, +${heal} HP).`);
+      }
+
+      if (e.curHp <= 0) {
+        finishBattle(true);
+        return;
+      }
+
+      // Enemy turn
+      if (e.curSt >= 16 && Math.random() > 0.55) {
+        const dmg = calcDamage(e, p, 1.45);
+        e.curSt -= 16;
+        p.curHp -= dmg;
+        logBattle(`${e.name} CARICA: -${dmg} HP!`);
+      } else {
+        const dmg = calcDamage(e, p, 0.95);
+        e.curSt = Math.max(0, e.curSt - 4);
+        p.curHp -= dmg;
+        logBattle(`${e.name} attacca: -${dmg} HP.`);
+      }
+
+      if (p.curHp <= 0) {
+        finishBattle(false);
+        return;
+      }
+
+      renderBattle();
+    }
+
+    function finishBattle(won) {
+      battle.over = true;
+      renderBattle();
+      document.getElementById('battle-controls').style.display = 'none';
+      document.getElementById('battle-end-controls').style.display = 'flex';
+      document.getElementById('btn-capture').style.display = (won && !battle.isPractice) ? 'block' : 'none';
+
+      if (won) {
+        if (!battle.isPractice) {
+          const active = state.roster[state.activeIndex];
+          const evolved = gainXp(active, 65);
+          markCodeUsed(battle.enemyBase.code);
+          saveState();
+          logBattle(`<b>VITTORIA!</b> +65 XP` + (evolved ? ` → EVOLUTO LV.${active.level}!` : ''));
+        } else {
+          logBattle('<b>VITTORIA!</b> (Allenamento)');
+        }
+      } else {
+        logBattle('<b>SCONFITTA...</b> Riprova con un altro codice!');
+      }
+    }
+
+    function captureEnemy() {
+      if (!battle) return;
+      state.roster.push(battle.enemyBase);
+      markCodeUsed(battle.enemyBase.code);
+      saveState();
+      alert(`${battle.enemyBase.name} aggiunto al tuo BOX!`);
+      endBattle();
+    }
+
+    function endBattle() {
+      battle = null;
+      document.getElementById('scan-result').style.display = 'none';
+      switchTab('home');
+    }
+
+    function resetGame() {
+      if (!confirm('Vuoi cancellare tutti i tuoi Brot-t?')) return;
+      localStorage.removeItem(STORAGE_KEY);
+      state = { roster: [], activeIndex: 0, scannedCodes: [] };
+      renderRoster();
+      renderHome();
+    }
+
+    // INIT
+    loadState();
+    renderHome();
+    renderRoster();
+  </script>
+</body>
+</html>
