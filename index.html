@@ -272,8 +272,8 @@
     }
 
     .roster-item svg {
-      width: 44px;
-      height: 44px;
+      width: 48px;
+      height: 48px;
       flex-shrink: 0;
     }
 
@@ -298,12 +298,12 @@
     }
 
     .fighter svg {
-      width: 84px;
-      height: 84px;
+      width: 96px;
+      height: 96px;
     }
 
     .sprite-wrap {
-      min-height: 84px;
+      min-height: 96px;
     }
 
     .turn-ind {
@@ -430,7 +430,7 @@
   <div class="console">
     <div class="brand">
       <div><span class="led"></span>POWER</div>
-      <div>BROT-T v0.2</div>
+      <div>BROT-T v0.3</div>
     </div>
 
     <div class="screen">
@@ -500,7 +500,7 @@
 
         <div id="scan-result" class="card" style="display:none; flex-direction:column; gap:8px;">
           <div style="display:flex; align-items:center; gap:8px;">
-            <div id="scanned-sprite" style="width:56px; height:56px;"></div>
+            <div id="scanned-sprite" style="width:48px; height:48px;"></div>
             <div class="muted" style="flex:1;">
               <div style="font-size:9px; margin-bottom:4px;"><b id="scanned-name">---</b></div>
               <div id="scanned-stats">---</div>
@@ -636,55 +636,232 @@
       };
     }
 
+    // --- SPRITE 24x24 ---
+    function hexToRgb(h) {
+      const n = parseInt(h.slice(1), 16);
+      return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    }
+
+    function mixColor(c1, c2, t) {
+      const a = hexToRgb(c1);
+      const b = hexToRgb(c2);
+      return '#' + a.map((v, i) => Math.round(v + (b[i] - v) * t).toString(16).padStart(2, '0')).join('');
+    }
+
+    // Decorazione in cima alla testa, legata all'elemento (o = esterno, i = interno, s = stelo)
+    const TOPPERS = {
+      FUOCO:   { colors: { o: '#e8441c', i: '#ffd34a' },
+                 small: ['..o.', '.oio', 'oiio', 'oiio'],
+                 big:   ['..o.', '.oo.', '.oio', 'oiio', 'oiio'] },
+      ACQUA:   { colors: { o: '#2a7fb8', i: '#a8e2ff' },
+                 small: ['.oo.', '.oi.', 'oiio', 'oooo'],
+                 big:   ['.oo.', '.oo.', '.oi.', 'oiio', 'oooo'] },
+      ERBA:    { colors: { o: '#2f9e44', i: '#8be07a', s: '#1f6e3a' },
+                 small: ['o..o', 'oiio', '.ss.', '.ss.'],
+                 big:   ['o..o', 'oiio', 'oiio', '.ss.', '.ss.'] },
+      ELETTRO: { colors: { o: '#c89a10', i: '#fff27a' },
+                 small: ['..oo', '.oio', 'oiio', '.oo.'],
+                 big:   ['..oo', '..oi', '.oio', 'oiio', '.oo.'] }
+    };
+
+    // Occhi: W = bianco, P = pupilla, H = riflesso (bianco dentro la pupilla)
+    const EYE_STYLES = [
+      { x0: 6, mirror: true,  rows: ['.WWW.', 'WWHPW', 'WWPPW', 'WWPPW', '.WWW.'] },
+      { x0: 7, mirror: true,  rows: ['.WW.', 'WHPW', 'WPPW', 'WPPW', '.WW.'] },
+      { x0: 8, mirror: false, rows: ['.WWWWWW.', 'WWWHPWWW', 'WWWPPWWW', 'WWWPPWWW', '.WWWWWW.'] }
+    ];
+    const EYE_COLORS = { W: '#ffffff', H: '#ffffff', P: '#1b1b1b' };
+
+    // Bocche: X = scuro, T = lingua, W = denti
+    const MOUTH_STYLES = [
+      { y0: 15, rows: ['X..X', '.XX.'] },
+      { y0: 15, rows: ['.XX.', '.TT.'] },
+      { y0: 15, rows: ['XXXX', '.WW.'] },
+      { y0: 16, rows: ['.XX.'] }
+    ];
+    const MOUTH_COLORS = { X: '#1b1b1b', T: '#e8607a', W: '#ffffff' };
+
     function generatePixelSVG(brot, size = 120) {
+      const N = 24;
       const pal = ELEM_COLORS[brot.element] || ELEM_COLORS.ERBA;
-      const grid = 12;
-      const cell = size / grid;
-      let seed = brot.seed;
-      const nextRand = () => {
-        seed = (seed * 1664525 + 1013904223) >>> 0;
-        return seed / 4294967296;
-      };
+      const lvl = brot.level || 1;
+      // Ogni parte del corpo usa un tratto indipendente ricavato dal seme,
+      // così il livello non cambia la forma di base.
+      const pick = (salt, n) => hashCode(brot.seed + '_' + salt) % n;
 
-      let rects = '';
-      const addPx = (x, y, color) => {
-        rects += `<rect x="${x * cell}" y="${y * cell}" width="${cell + 0.2}" height="${cell + 0.2}" fill="${color}" />`;
-      };
+      const hi = pal.light;
+      const base = pal.main;
+      const shade = mixColor(pal.main, pal.dark, 0.45);
+      const line = mixColor(pal.dark, '#000000', 0.35);
+      const belly = mixColor(pal.light, '#ffffff', 0.6);
+      const bellyShade = mixColor(belly, shade, 0.3);
+      const armC = mixColor(pal.main, pal.dark, 0.25);
+      const footC = mixColor(pal.main, pal.dark, 0.7);
 
-      // Symmetrical pixel creature body
-      const topRow = Math.max(1, 3 - Math.floor((brot.level - 1) / 2));
-      const botRow = 10;
-      for (let y = topRow; y <= botRow; y++) {
-        for (let x = 2; x < grid / 2; x++) {
-          const isCore = (y >= 4 && y <= 8 && x >= 3);
-          if (isCore || nextRand() > 0.45) {
-            const c = nextRand() > 0.72 ? pal.light : pal.main;
-            addPx(x, y, c);
-            addPx(grid - 1 - x, y, c);
+      const g = Array.from({ length: N }, () => Array(N).fill(null));
+      const body = Array.from({ length: N }, () => Array(N).fill(false));
+      const inGrid = (x, y) => x >= 0 && x < N && y >= 0 && y < N;
+      const inBody = (x, y) => inGrid(x, y) && body[y][x];
+      const put = (x, y, c) => { if (inGrid(x, y)) g[y][x] = c; };
+      const putSym = (x, y, c) => { put(x, y, c); put(N - 1 - x, y, c); };
+      const putEmpty = (x, y, c) => { if (inGrid(x, y) && !g[y][x]) g[y][x] = c; };
+      const putSymEmpty = (x, y, c) => { putEmpty(x, y, c); putEmpty(N - 1 - x, y, c); };
+
+      // --- Corpo: ovale con luci in alto a sinistra e ombre in basso a destra ---
+      const a = 6.5 + pick('w', 4) * 0.5;    // semi-larghezza 6.5 - 8
+      const b = 5.6 + pick('h', 4) * 0.35;   // semi-altezza 5.6 - 6.65
+      const cy = 12.5;
+      for (let y = 0; y < N; y++) {
+        for (let x = 0; x < N; x++) {
+          const dx = (x + 0.5 - 12) / a;
+          const dy = (y + 0.5 - cy) / b;
+          if (dx * dx + dy * dy <= 1) {
+            body[y][x] = true;
+            const t = -dx * 0.55 - dy * 0.85;
+            g[y][x] = t > 0.7 ? hi : (t < -0.3 ? shade : base);
           }
         }
       }
 
-      // Ears / Horns if evolved
-      if (brot.level >= 2) {
-        addPx(2, topRow - 1, pal.dark);
-        addPx(grid - 3, topRow - 1, pal.dark);
-      }
-      if (brot.level >= 3) {
-        addPx(1, topRow, pal.light);
-        addPx(grid - 2, topRow, pal.light);
+      const topOf = (x) => { for (let y = 0; y < N; y++) if (body[y][x]) return y; return null; };
+      const botOf = (x) => { for (let y = N - 1; y >= 0; y--) if (body[y][x]) return y; return null; };
+      const leftOf = (y) => { for (let x = 0; x < N; x++) if (body[y][x]) return x; return null; };
+      const rightOf = (y) => { for (let x = N - 1; x >= 0; x--) if (body[y][x]) return x; return null; };
+
+      // --- Pancia chiara ---
+      const bf = 0.5 + pick('belly', 2) * 0.12;
+      const bcy = cy + b * 0.55;
+      const bh = b * 0.4;
+      for (let y = 0; y < N; y++) {
+        for (let x = 0; x < N; x++) {
+          if (!body[y][x]) continue;
+          const dx = (x + 0.5 - 12) / (a * bf);
+          const dy = (y + 0.5 - bcy) / bh;
+          if (dx * dx + dy * dy <= 1) g[y][x] = dy > 0.45 ? bellyShade : belly;
+        }
       }
 
-      // Eyes
-      const eyeY = 5;
-      addPx(4, eyeY, '#ffffff');
-      addPx(grid - 5, eyeY, '#ffffff');
-      addPx(4, eyeY, '#111111');
-      addPx(grid - 5, eyeY, '#111111');
+      // --- Orecchie / corna / antenne (dal livello 2 diventano più alte) ---
+      const earType = pick('ears', 4);
+      const up = lvl >= 2 ? 1 : 0;
+      if (earType <= 2) {
+        const heights = [[2, 3, 2], [3, 2, 1], [0, 3, 2]][earType];
+        const earColor = earType === 2 ? '#efe6c8' : base;
+        for (let i = 0; i < 3; i++) {
+          const h = heights[i] > 0 ? heights[i] + up : 0;
+          const col = 7 + i;
+          const t = topOf(col);
+          if (!h || t === null) continue;
+          for (let dy = 1; dy <= h; dy++) {
+            const inner = earType < 2 && i === 1 && dy < h;
+            putSym(col, t - dy, inner ? belly : earColor);
+          }
+        }
+      } else {
+        const h = 2 + up;
+        const t = topOf(7);
+        for (let dy = 1; dy <= h; dy++) putSym(7, t - dy, shade);
+        const ballC = mixColor(pal.light, '#ffffff', 0.25);
+        for (let dy = h + 1; dy <= h + 2; dy++) {
+          for (let col = 6; col <= 8; col++) putSym(col, t - dy, ballC);
+        }
+      }
 
-      // Mouth / highlight
-      addPx(5, 7, pal.dark);
-      addPx(6, 7, pal.dark);
+      // --- Dettaglio dell'elemento in cima alla testa (dal livello 5 diventa più grande) ---
+      const tp = TOPPERS[brot.element] || TOPPERS.ERBA;
+      const tpl = lvl >= 5 ? tp.big : tp.small;
+      const tw = tpl[0].length;
+      const tx0 = 12 - tw / 2;
+      const yb = Math.min(topOf(11), topOf(12)) - 1;
+      tpl.forEach((row, r) => {
+        const y = yb - (tpl.length - 1) + r;
+        for (let i = 0; i < tw; i++) {
+          if (row[i] !== '.') put(tx0 + i, y, tp.colors[row[i]]);
+        }
+      });
+
+      // --- Coda (solo in alcuni) ---
+      const tailType = pick('tail', 3);
+      if (tailType > 0) {
+        const R = rightOf(17);
+        const tail = tailType === 1
+          ? [[1, 0], [2, 0], [2, -1], [3, -1], [3, -2]]
+          : [[1, 0], [2, 0], [2, 1]];
+        tail.forEach(([dx, dy], i) => {
+          putEmpty(R + dx, 17 + dy, i === tail.length - 1 ? hi : shade);
+        });
+      }
+
+      // --- Piedini ---
+      const y2 = botOf(9) + 2;
+      [8, 9, 10].forEach((col) => {
+        for (let y = botOf(col) + 1; y <= y2; y++) putSymEmpty(col, y, footC);
+      });
+      putSymEmpty(7, y2, footC);
+
+      // --- Braccia ---
+      const L = leftOf(15);
+      const arms = pick('arms', 2) === 0
+        ? [[-1, -1], [-1, 0], [-2, 0], [-1, 1], [-2, 1]]
+        : [[-1, 0], [-1, -1], [-2, -1], [-2, -2]];
+      arms.forEach(([dx, dy]) => putSymEmpty(L + dx, 15 + dy, armC));
+
+      // --- Contorno scuro attorno a tutta la figura ---
+      const edge = [];
+      for (let y = 0; y < N; y++) {
+        for (let x = 0; x < N; x++) {
+          if (g[y][x]) continue;
+          if ((x > 0 && g[y][x - 1]) || (x < N - 1 && g[y][x + 1]) ||
+              (y > 0 && g[y - 1][x]) || (y < N - 1 && g[y + 1][x])) edge.push([x, y]);
+        }
+      }
+      edge.forEach(([x, y]) => { g[y][x] = line; });
+
+      // --- Viso e dettagli sul corpo ---
+      const stamp = (rows, x0, y0, colors, mirror) => {
+        rows.forEach((row, r) => {
+          for (let i = 0; i < row.length; i++) {
+            const ch = row[i];
+            if (ch === '.') continue;
+            const x = x0 + i;
+            const y = y0 + r;
+            if (!inBody(x, y)) continue;
+            put(x, y, colors[ch]);
+            if (mirror) put(N - 1 - x, y, colors[ch]);
+          }
+        });
+      };
+
+      if (lvl >= 4) {
+        [[9, 7], [7, 17]].forEach(([x, y]) => {
+          if (inBody(x, y)) putSym(x, y, shade);
+        });
+      }
+      if (lvl >= 3) {
+        [[7, 14], [8, 14]].forEach(([x, y]) => {
+          if (inBody(x, y)) putSym(x, y, '#ff8fa3');
+        });
+      }
+
+      const eye = EYE_STYLES[pick('eyes', 3)];
+      stamp(eye.rows, eye.x0, 9, EYE_COLORS, eye.mirror);
+      const mouth = MOUTH_STYLES[pick('mouth', 4)];
+      stamp(mouth.rows, 10, mouth.y0, MOUTH_COLORS, false);
+
+      // --- Disegno SVG: righe orizzontali dello stesso colore unite in un solo rettangolo ---
+      const cell = size / N;
+      let rects = '';
+      for (let y = 0; y < N; y++) {
+        let x = 0;
+        while (x < N) {
+          const c = g[y][x];
+          if (!c) { x++; continue; }
+          let x2 = x;
+          while (x2 + 1 < N && g[y][x2 + 1] === c) x2++;
+          rects += `<rect x="${x * cell}" y="${y * cell}" width="${(x2 - x + 1) * cell}" height="${cell}" fill="${c}" />`;
+          x = x2 + 1;
+        }
+      }
 
       return `<svg viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg">${rects}</svg>`;
     }
@@ -767,7 +944,7 @@
           renderHome();
         };
         el.innerHTML = `
-          ${generatePixelSVG(b, 44)}
+          ${generatePixelSVG(b, 48)}
           <div class="muted" style="flex:1; color:inherit;">
             <div><b>${b.name}</b> LV.${b.level}</div>
             <div>${b.element} | HP ${b.hp} ATK ${b.attack}</div>
@@ -871,7 +1048,7 @@
       const alreadyUsed = state.scannedCodes.includes(brot.code);
 
       document.getElementById('scan-result').style.display = 'flex';
-      document.getElementById('scanned-sprite').innerHTML = generatePixelSVG(brot, 56);
+      document.getElementById('scanned-sprite').innerHTML = generatePixelSVG(brot, 48);
       document.getElementById('scanned-name').textContent = brot.name;
       document.getElementById('scanned-stats').textContent = `HP:${brot.hp} ST:${brot.stamina} ATK:${brot.attack} DEF:${brot.defense}`;
       document.getElementById('scanned-meta').textContent = alreadyUsed ? 'CODICE GIÀ USATO' : `TIPO: ${brot.element}`;
@@ -1022,8 +1199,8 @@
       });
       byId('battle-arena').classList.remove('shake');
 
-      byId('b-player-sprite').innerHTML = generatePixelSVG(battle.player, 84);
-      byId('b-enemy-sprite').innerHTML = generatePixelSVG(battle.enemy, 84);
+      byId('b-player-sprite').innerHTML = generatePixelSVG(battle.player, 96);
+      byId('b-enemy-sprite').innerHTML = generatePixelSVG(battle.enemy, 96);
 
       document.getElementById('battle-controls').style.display = 'flex';
       document.getElementById('battle-end-controls').style.display = 'none';
