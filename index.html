@@ -251,8 +251,8 @@
       padding: 8px;
       font-size: 8px;
       line-height: 1.5;
-      min-height: 68px;
-      max-height: 110px;
+      min-height: 56px;
+      max-height: 84px;
       overflow-y: auto;
     }
 
@@ -289,12 +289,126 @@
       padding: 6px;
       text-align: center;
       font-size: 8px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .fighter.front {
+      z-index: 5;
     }
 
     .fighter svg {
       width: 84px;
       height: 84px;
     }
+
+    .sprite-wrap {
+      min-height: 84px;
+    }
+
+    .turn-ind {
+      text-align: center;
+      font-size: 9px;
+      padding: 5px;
+      background: var(--dark);
+      color: var(--screen);
+    }
+
+    .move-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .move-btn {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 8px;
+      text-align: left;
+    }
+
+    .move-btn .mv-name {
+      font-size: 10px;
+    }
+
+    .move-btn .mv-desc {
+      font-size: 7px;
+      line-height: 1.5;
+      text-align: right;
+      text-transform: none;
+    }
+
+    /* --- ANIMAZIONI COMBATTIMENTO --- */
+    @keyframes lunge-right {
+      0%   { transform: translateX(0); }
+      40%  { transform: translateX(26px); }
+      100% { transform: translateX(0); }
+    }
+
+    @keyframes lunge-left {
+      0%   { transform: translateX(0); }
+      40%  { transform: translateX(-26px); }
+      100% { transform: translateX(0); }
+    }
+
+    @keyframes hit-shake {
+      0%   { transform: translateX(0);  filter: none; }
+      15%  { transform: translateX(-6px); filter: brightness(2.4); }
+      30%  { transform: translateX(6px);  filter: none; }
+      45%  { transform: translateX(-4px); filter: brightness(2.4); }
+      60%  { transform: translateX(4px);  filter: none; }
+      100% { transform: translateX(0);  filter: none; }
+    }
+
+    @keyframes heal-pulse {
+      0%   { filter: none; }
+      50%  { filter: brightness(1.7) saturate(1.6); }
+      100% { filter: none; }
+    }
+
+    @keyframes faint {
+      0%   { opacity: 1; transform: translateY(0); }
+      100% { opacity: 0; transform: translateY(26px); }
+    }
+
+    @keyframes float-up {
+      0%   { opacity: 0; transform: translate(-50%, 0); }
+      15%  { opacity: 1; }
+      100% { opacity: 0; transform: translate(-50%, -36px); }
+    }
+
+    @keyframes arena-shake {
+      0%   { transform: translate(0, 0); }
+      20%  { transform: translate(-3px, 2px); }
+      40%  { transform: translate(3px, -2px); }
+      60%  { transform: translate(-2px, -2px); }
+      80%  { transform: translate(2px, 2px); }
+      100% { transform: translate(0, 0); }
+    }
+
+    .anim-lunge-right { animation: lunge-right 0.35s ease-in-out; }
+    .anim-lunge-left  { animation: lunge-left 0.35s ease-in-out; }
+    .anim-hit         { animation: hit-shake 0.45s linear; }
+    .anim-heal        { animation: heal-pulse 0.5s ease-in-out; }
+    .anim-faint       { animation: faint 0.7s ease-in forwards; }
+    .battle-arena.shake { animation: arena-shake 0.3s linear; }
+
+    .float-num {
+      position: absolute;
+      left: 50%;
+      top: 36%;
+      font-size: 13px;
+      white-space: nowrap;
+      pointer-events: none;
+      z-index: 10;
+      text-shadow: 2px 2px 0 var(--accent), -1px -1px 0 var(--accent);
+      animation: float-up 0.95s ease-out forwards;
+    }
+
+    .float-num.dmg  { color: var(--danger); }
+    .float-num.heal { color: #0b5d0b; }
 
     .row {
       display: flex;
@@ -316,7 +430,7 @@
   <div class="console">
     <div class="brand">
       <div><span class="led"></span>POWER</div>
-      <div>BROT-T v0.1</div>
+      <div>BROT-T v0.2</div>
     </div>
 
     <div class="screen">
@@ -369,6 +483,7 @@
       <!-- TAB: SCAN -->
       <div id="panel-scan" class="panel">
         <div id="reader"></div>
+        <div id="scan-status" class="muted" style="min-height:12px; text-align:center;"></div>
 
         <div class="row">
           <button id="btn-cam" class="primary" onclick="toggleCamera()">AVVIA CAM</button>
@@ -390,6 +505,7 @@
               <div style="font-size:9px; margin-bottom:4px;"><b id="scanned-name">---</b></div>
               <div id="scanned-stats">---</div>
               <div id="scanned-meta">---</div>
+              <div id="scanned-code" style="margin-top:4px; word-break:break-all;">---</div>
             </div>
           </div>
           <div id="scan-actions" class="row"></div>
@@ -404,19 +520,21 @@
 
       <!-- PANEL: BATTLE -->
       <div id="panel-battle" class="panel">
-        <div class="battle-arena">
-          <div class="fighter">
+        <div id="turn-indicator" class="turn-ind">IL TUO TURNO</div>
+
+        <div id="battle-arena" class="battle-arena">
+          <div id="f-player" class="fighter">
             <div id="b-player-name">TU</div>
-            <div id="b-player-sprite"></div>
+            <div id="b-player-sprite" class="sprite-wrap"></div>
             <div>HP <span id="b-player-hp">0</span>/<span id="b-player-maxhp">0</span></div>
             <div class="bar-wrap"><div id="b-player-hp-bar" class="bar-fill hp"></div></div>
             <div style="margin-top:4px;">ST <span id="b-player-st">0</span>/<span id="b-player-maxst">0</span></div>
             <div class="bar-wrap"><div id="b-player-st-bar" class="bar-fill st"></div></div>
           </div>
 
-          <div class="fighter">
+          <div id="f-enemy" class="fighter">
             <div id="b-enemy-name">NEMICO</div>
-            <div id="b-enemy-sprite"></div>
+            <div id="b-enemy-sprite" class="sprite-wrap"></div>
             <div>HP <span id="b-enemy-hp">0</span>/<span id="b-enemy-maxhp">0</span></div>
             <div class="bar-wrap"><div id="b-enemy-hp-bar" class="bar-fill hp"></div></div>
             <div style="margin-top:4px;">ST <span id="b-enemy-st">0</span>/<span id="b-enemy-maxst">0</span></div>
@@ -426,10 +544,16 @@
 
         <div id="battle-log" class="log-box">Battaglia iniziata!</div>
 
-        <div id="battle-controls" class="row">
-          <button onclick="battleMove('light')">RAPIDO</button>
-          <button class="primary" onclick="battleMove('heavy')">CARICO</button>
-          <button onclick="battleMove('rest')">RIPOSA</button>
+        <div id="battle-controls" class="move-list">
+          <button id="mv-light" class="move-btn" onclick="battleMove('light')">
+            <span class="mv-name">RAPIDO</span><span class="mv-desc" id="mv-light-desc"></span>
+          </button>
+          <button id="mv-heavy" class="move-btn primary" onclick="battleMove('heavy')">
+            <span class="mv-name">CARICO</span><span class="mv-desc" id="mv-heavy-desc"></span>
+          </button>
+          <button id="mv-rest" class="move-btn" onclick="battleMove('rest')">
+            <span class="mv-name">RIPOSA</span><span class="mv-desc" id="mv-rest-desc"></span>
+          </button>
         </div>
 
         <div id="battle-end-controls" class="row" style="display:none;">
@@ -452,6 +576,17 @@
     const SYLLABLES_A = ['KRO', 'BRA', 'ZUL', 'PIK', 'TOR', 'VEX', 'MOR', 'DRU', 'FEN', 'GLO'];
     const SYLLABLES_B = ['BIX', 'MON', 'TIX', 'DOR', 'KIL', 'ZOR', 'NUS', 'PAK', 'REX', 'LUM'];
 
+    // Costanti di combattimento
+    const LIGHT_COST = 5;
+    const HEAVY_COST = 18;
+    const REST_ST = 28;
+    const REST_HP_PCT = 0.12;
+    const ENEMY_LIGHT_COST = 4;
+    const ENEMY_HEAVY_COST = 16;
+
+    // Numero di letture identiche consecutive richieste dalla fotocamera
+    const REQUIRED_READS = 2;
+
     let state = {
       roster: [],
       activeIndex: 0,
@@ -462,6 +597,11 @@
     let html5QrCode = null;
     let cameraRunning = false;
     let battle = null;
+    let lastRead = null;
+    let readCount = 0;
+
+    const byId = (id) => document.getElementById(id);
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
     // --- HASH & GENERATION ---
     function hashCode(str) {
@@ -480,7 +620,7 @@
       const h3 = hashCode(clean + '_look');
 
       const element = ELEMENTS[h1 % ELEMENTS.length];
-      const name = SYLLABLES_A[h1 % SYLLABLES_A.length] + '-' + SYLLABLES_B[(h1 >> 4) % SYLLABLES_B.length];
+      const name = SYLLABLES_A[h1 % SYLLABLES_A.length] + '-' + SYLLABLES_B[(h1 >>> 4) % SYLLABLES_B.length];
 
       return {
         code: clean,
@@ -489,10 +629,10 @@
         element,
         level: 1,
         xp: 0,
-        hp: 60 + (h2 % 71),          // 60 - 130
-        stamina: 35 + ((h2 >> 6) % 56), // 35 - 90
-        attack: 14 + ((h2 >> 12) % 27), // 14 - 40
-        defense: 6 + ((h2 >> 18) % 23)  // 6 - 28
+        hp: 60 + (h2 % 71),               // 60 - 130
+        stamina: 35 + ((h2 >>> 6) % 56),  // 35 - 90
+        attack: 14 + ((h2 >>> 12) % 27),  // 14 - 40
+        defense: 6 + ((h2 >>> 18) % 23)   // 6 - 28
       };
     }
 
@@ -638,6 +778,10 @@
     }
 
     // --- SCANNER ---
+    function setScanStatus(msg) {
+      byId('scan-status').textContent = msg;
+    }
+
     async function toggleCamera() {
       if (cameraRunning) {
         await stopCamera();
@@ -646,22 +790,52 @@
       }
     }
 
+    // Accetta il codice solo dopo REQUIRED_READS letture identiche consecutive
+    function onDecoded(text) {
+      const t = String(text).trim();
+      if (t === lastRead) {
+        readCount++;
+      } else {
+        lastRead = t;
+        readCount = 1;
+      }
+      setScanStatus(`LETTO: ${t} (${Math.min(readCount, REQUIRED_READS)}/${REQUIRED_READS})`);
+      if (readCount >= REQUIRED_READS) {
+        onBarcodeScanned(t);
+      }
+    }
+
     async function startCamera() {
       try {
         if (!html5QrCode) {
-          html5QrCode = new Html5Qrcode('reader');
+          html5QrCode = new Html5Qrcode('reader', {
+            formatsToSupport: [
+              Html5QrcodeSupportedFormats.EAN_13,
+              Html5QrcodeSupportedFormats.EAN_8,
+              Html5QrcodeSupportedFormats.UPC_A,
+              Html5QrcodeSupportedFormats.UPC_E,
+              Html5QrcodeSupportedFormats.CODE_128,
+              Html5QrcodeSupportedFormats.CODE_39,
+              Html5QrcodeSupportedFormats.QR_CODE
+            ],
+            verbose: false
+          });
         }
+        lastRead = null;
+        readCount = 0;
+        setScanStatus('INQUADRA IL CODICE...');
         await html5QrCode.start(
           { facingMode: 'environment' },
           { fps: 10, qrbox: { width: 220, height: 110 } },
           (decodedText) => {
-            onBarcodeScanned(decodedText);
+            onDecoded(decodedText);
           },
           () => {}
         );
         cameraRunning = true;
         document.getElementById('btn-cam').textContent = 'STOP CAM';
       } catch (err) {
+        setScanStatus('');
         alert('Fotocamera non disponibile (serve HTTPS o permesso camera). Puoi usare il campo manuale o RANDOM.');
       }
     }
@@ -691,6 +865,7 @@
 
     function onBarcodeScanned(code) {
       if (cameraRunning) stopCamera();
+      setScanStatus('');
       const brot = generateBrotFromBarcode(code);
       lastScannedBrot = brot;
       const alreadyUsed = state.scannedCodes.includes(brot.code);
@@ -700,6 +875,7 @@
       document.getElementById('scanned-name').textContent = brot.name;
       document.getElementById('scanned-stats').textContent = `HP:${brot.hp} ST:${brot.stamina} ATK:${brot.attack} DEF:${brot.defense}`;
       document.getElementById('scanned-meta').textContent = alreadyUsed ? 'CODICE GIÀ USATO' : `TIPO: ${brot.element}`;
+      document.getElementById('scanned-code').textContent = `CODICE: ${brot.code}`;
 
       const actions = document.getElementById('scan-actions');
       actions.innerHTML = '';
@@ -779,6 +955,47 @@
     }
 
     // --- BATTLE SYSTEM ---
+    const SIDES = {
+      player: { fighter: 'f-player', sprite: 'b-player-sprite' },
+      enemy:  { fighter: 'f-enemy',  sprite: 'b-enemy-sprite' }
+    };
+
+    function initMoveLabels() {
+      byId('mv-light-desc').innerHTML = `Danno basso<br>Costa ${LIGHT_COST} ST`;
+      byId('mv-heavy-desc').innerHTML = `Danno alto<br>Costa ${HEAVY_COST} ST`;
+      byId('mv-rest-desc').innerHTML = `Recupera ${REST_ST} ST<br>e ${Math.round(REST_HP_PCT * 100)}% HP`;
+    }
+
+    // Riavvia un'animazione CSS e aspetta la sua durata
+    function playAnim(el, cls, ms) {
+      el.classList.remove(cls);
+      void el.offsetWidth;
+      el.classList.add(cls);
+      return sleep(ms).then(() => {
+        if (cls !== 'anim-faint') el.classList.remove(cls);
+      });
+    }
+
+    function floatNum(side, text, kind) {
+      const f = byId(SIDES[side].fighter);
+      const s = document.createElement('span');
+      s.className = 'float-num ' + kind;
+      s.textContent = text;
+      f.appendChild(s);
+      setTimeout(() => s.remove(), 1000);
+    }
+
+    function setTurn(text) {
+      byId('turn-indicator').textContent = text;
+    }
+
+    function updateControls() {
+      const can = !!battle && !battle.over && !battle.busy;
+      byId('mv-light').disabled = !can;
+      byId('mv-heavy').disabled = !can || battle.player.curSt < HEAVY_COST;
+      byId('mv-rest').disabled = !can;
+    }
+
     function startBattle(enemy, isPractice = false) {
       const player = state.roster[state.activeIndex];
       battle = {
@@ -794,12 +1011,24 @@
           curHp: enemy.hp,
           curSt: enemy.stamina
         },
-        over: false
+        over: false,
+        busy: false
       };
+
+      ['player', 'enemy'].forEach((side) => {
+        const sp = byId(SIDES[side].sprite);
+        sp.className = 'sprite-wrap';
+        byId(SIDES[side].fighter).classList.remove('front');
+      });
+      byId('battle-arena').classList.remove('shake');
+
+      byId('b-player-sprite').innerHTML = generatePixelSVG(battle.player, 84);
+      byId('b-enemy-sprite').innerHTML = generatePixelSVG(battle.enemy, 84);
 
       document.getElementById('battle-controls').style.display = 'flex';
       document.getElementById('battle-end-controls').style.display = 'none';
       document.getElementById('battle-log').innerHTML = `Appare <b>${enemy.name}</b> selvatico!`;
+      setTurn('IL TUO TURNO');
       switchTab('battle');
       renderBattle();
     }
@@ -809,7 +1038,6 @@
       const e = battle.enemy;
 
       document.getElementById('b-player-name').textContent = `${p.name} L${p.level}`;
-      document.getElementById('b-player-sprite').innerHTML = generatePixelSVG(p, 84);
       document.getElementById('b-player-hp').textContent = Math.max(0, p.curHp);
       document.getElementById('b-player-maxhp').textContent = p.hp;
       document.getElementById('b-player-hp-bar').style.width = `${Math.max(0, (p.curHp / p.hp) * 100)}%`;
@@ -818,13 +1046,14 @@
       document.getElementById('b-player-st-bar').style.width = `${Math.max(0, (p.curSt / p.stamina) * 100)}%`;
 
       document.getElementById('b-enemy-name').textContent = `${e.name} L${e.level}`;
-      document.getElementById('b-enemy-sprite').innerHTML = generatePixelSVG(e, 84);
       document.getElementById('b-enemy-hp').textContent = Math.max(0, e.curHp);
       document.getElementById('b-enemy-maxhp').textContent = e.hp;
       document.getElementById('b-enemy-hp-bar').style.width = `${Math.max(0, (e.curHp / e.hp) * 100)}%`;
       document.getElementById('b-enemy-st').textContent = e.curSt;
       document.getElementById('b-enemy-maxst').textContent = e.stamina;
       document.getElementById('b-enemy-st-bar').style.width = `${Math.max(0, (e.curSt / e.stamina) * 100)}%`;
+
+      updateControls();
     }
 
     function logBattle(msg) {
@@ -839,62 +1068,97 @@
       return Math.max(4, Math.round(base * variance));
     }
 
-    function battleMove(type) {
-      if (!battle || battle.over) return;
+    // Scatto in avanti dell'attaccante, poi colpo subito dal difensore.
+    // I valori di battle devono essere già aggiornati prima della chiamata.
+    async function doAttack(attackerSide, defenderSide, dmg, heavy) {
+      const aFighter = byId(SIDES[attackerSide].fighter);
+      const aSprite = byId(SIDES[attackerSide].sprite);
+      const dSprite = byId(SIDES[defenderSide].sprite);
+
+      aFighter.classList.add('front');
+      const lunge = playAnim(
+        aSprite,
+        attackerSide === 'player' ? 'anim-lunge-right' : 'anim-lunge-left',
+        350
+      );
+      await sleep(140);
+
+      if (heavy) playAnim(byId('battle-arena'), 'shake', 300);
+      floatNum(defenderSide, `-${dmg}`, 'dmg');
+      renderBattle();
+      const hit = playAnim(dSprite, 'anim-hit', heavy ? 500 : 400);
+
+      await Promise.all([lunge, hit]);
+      aFighter.classList.remove('front');
+    }
+
+    async function battleMove(type) {
+      if (!battle || battle.over || battle.busy) return;
       const p = battle.player;
       const e = battle.enemy;
 
-      // Player turn
-      if (type === 'light') {
-        const dmg = calcDamage(p, e, 1.0);
-        p.curSt = Math.max(0, p.curSt - 5);
+      if (type === 'heavy' && p.curSt < HEAVY_COST) {
+        logBattle('Stamina insufficiente! Usa RIPOSA.');
+        return;
+      }
+
+      battle.busy = true;
+      updateControls();
+      setTurn(`TURNO DI ${p.name}`);
+
+      // --- Turno del giocatore ---
+      if (type === 'rest') {
+        const stBefore = p.curSt;
+        const hpBefore = p.curHp;
+        p.curSt = Math.min(p.stamina, p.curSt + REST_ST);
+        p.curHp = Math.min(p.hp, p.curHp + Math.round(p.hp * REST_HP_PCT));
+        const stGain = p.curSt - stBefore;
+        const hpGain = p.curHp - hpBefore;
+        logBattle(`${p.name} riposa (+${stGain} ST, +${hpGain} HP).`);
+        floatNum('player', `+${hpGain} HP`, 'heal');
+        renderBattle();
+        await playAnim(byId(SIDES.player.sprite), 'anim-heal', 500);
+      } else {
+        const heavy = type === 'heavy';
+        const dmg = calcDamage(p, e, heavy ? 1.65 : 1.0);
+        p.curSt = Math.max(0, p.curSt - (heavy ? HEAVY_COST : LIGHT_COST));
         e.curHp -= dmg;
-        logBattle(`${p.name} usa RAPIDO: -${dmg} HP!`);
-      } else if (type === 'heavy') {
-        if (p.curSt < 18) {
-          logBattle('Stamina insufficiente! Usa RIPOSA.');
-          return;
-        }
-        const dmg = calcDamage(p, e, 1.65);
-        p.curSt -= 18;
-        e.curHp -= dmg;
-        logBattle(`${p.name} usa CARICO: -${dmg} HP!`);
-      } else if (type === 'rest') {
-        p.curSt = Math.min(p.stamina, p.curSt + 28);
-        const heal = Math.round(p.hp * 0.12);
-        p.curHp = Math.min(p.hp, p.curHp + heal);
-        logBattle(`${p.name} riposa (+ST, +${heal} HP).`);
+        logBattle(`${p.name} usa ${heavy ? 'CARICO' : 'RAPIDO'}: -${dmg} HP!`);
+        await doAttack('player', 'enemy', dmg, heavy);
       }
 
       if (e.curHp <= 0) {
+        await playAnim(byId(SIDES.enemy.sprite), 'anim-faint', 700);
         finishBattle(true);
         return;
       }
 
-      // Enemy turn
-      if (e.curSt >= 16 && Math.random() > 0.55) {
-        const dmg = calcDamage(e, p, 1.45);
-        e.curSt -= 16;
-        p.curHp -= dmg;
-        logBattle(`${e.name} CARICA: -${dmg} HP!`);
-      } else {
-        const dmg = calcDamage(e, p, 0.95);
-        e.curSt = Math.max(0, e.curSt - 4);
-        p.curHp -= dmg;
-        logBattle(`${e.name} attacca: -${dmg} HP.`);
-      }
+      // --- Turno del nemico ---
+      setTurn(`TURNO DI ${e.name}`);
+      await sleep(450);
+
+      const enemyHeavy = e.curSt >= ENEMY_HEAVY_COST && Math.random() > 0.55;
+      const dmgE = calcDamage(e, p, enemyHeavy ? 1.45 : 0.95);
+      e.curSt = enemyHeavy ? e.curSt - ENEMY_HEAVY_COST : Math.max(0, e.curSt - ENEMY_LIGHT_COST);
+      p.curHp -= dmgE;
+      logBattle(enemyHeavy ? `${e.name} CARICA: -${dmgE} HP!` : `${e.name} attacca: -${dmgE} HP.`);
+      await doAttack('enemy', 'player', dmgE, enemyHeavy);
 
       if (p.curHp <= 0) {
+        await playAnim(byId(SIDES.player.sprite), 'anim-faint', 700);
         finishBattle(false);
         return;
       }
 
+      battle.busy = false;
+      setTurn('IL TUO TURNO');
       renderBattle();
     }
 
     function finishBattle(won) {
       battle.over = true;
       renderBattle();
+      setTurn(won ? 'VITTORIA!' : 'SCONFITTA');
       document.getElementById('battle-controls').style.display = 'none';
       document.getElementById('battle-end-controls').style.display = 'flex';
       document.getElementById('btn-capture').style.display = (won && !battle.isPractice) ? 'block' : 'none';
@@ -939,6 +1203,7 @@
 
     // INIT
     loadState();
+    initMoveLabels();
     renderHome();
     renderRoster();
   </script>
